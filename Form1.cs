@@ -22,6 +22,9 @@ namespace MyProjectsTest
         //定时发送用的字节缓存（在 UI 线程更新，在后台线程读取）
         private byte[] _timerSendBytes;
 
+        // 轮询器
+        private ModbusPollingHelper _poller;
+
         public Form1()
         {
             InitializeComponent();
@@ -42,6 +45,9 @@ namespace MyProjectsTest
 
             // 发送校验方式变化时也更新缓存
             comboBoxSendCheck.SelectedIndexChanged += ComboBoxSendCheck_SelectedIndexChanged;
+
+            // 创建轮询器，传入"实际怎么发"的方法
+            _poller = new ModbusPollingHelper(SendRaw);
 
             // 自动扫描可用串口并填充到下拉框
             string[] ports = System.IO.Ports.SerialPort.GetPortNames();
@@ -302,6 +308,13 @@ namespace MyProjectsTest
             }
         }
 
+        // 轮询器真正用到的发送动作
+        private void SendRaw(byte[] frame)
+        {
+            _serial.Send(frame);
+            Logger.Write($"轮询发送：{BitConverter.ToString(frame).Replace("-", " ")}");
+        }
+
         // 十六进制发送勾选变化时更新缓存
         private void ChkHexSend_CheckedChanged(object sender, EventArgs e)
         {
@@ -410,6 +423,8 @@ namespace MyProjectsTest
         // 串口收到数据时触发，只负责显示
         private void OnSerialDataReceived(byte[] data)
         {
+            // 通知轮询器"回复到了"，它可以继续发下一帧
+            _poller.NotifyReplyReceived();
             // 跨线程更新 UI
             this.BeginInvoke(new Action(() =>
             {
